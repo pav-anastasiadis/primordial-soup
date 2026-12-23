@@ -1,0 +1,14 @@
+[package]
+name = "primordial-soup"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+# Emulation is too slow unoptimised, even for tests.
+[profile.test]
+opt-level = 3
