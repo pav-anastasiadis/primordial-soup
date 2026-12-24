@@ -16,12 +16,20 @@ Usage: primordial-soup [options]
   --plant N                      hand-written replicators to add (0)
   --copy-ops enabled|disabled    disabled is the negative control (enabled)
   --after-takeover stop|continue (stop)
+  --task search|trace            trace replays from epoch 0 and records the
+                                 ancestry of every replicator (search)
   --out DIR                      output folder (runs)";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AfterTakeover {
     Stop,
     Continue,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Task {
+    Search,
+    Trace,
 }
 
 #[derive(Debug)]
@@ -34,6 +42,7 @@ pub struct Options {
     pub plant: usize,
     pub copy_ops: CopyOps,
     pub after_takeover: AfterTakeover,
+    pub task: Task,
     pub out: PathBuf,
 }
 
@@ -49,6 +58,7 @@ impl Default for Options {
             plant: 0,
             copy_ops: CopyOps::Enabled,
             after_takeover: AfterTakeover::Stop,
+            task: Task::Search,
             out: PathBuf::from("runs"),
         }
     }
@@ -81,6 +91,14 @@ impl Options {
                     options.after_takeover = match value.as_str() {
                         "stop" => AfterTakeover::Stop,
                         "continue" => AfterTakeover::Continue,
+                        _ => return Err(format!("bad {flag}: {value}")),
+                    }
+                }
+
+                "--task" => {
+                    options.task = match value.as_str() {
+                        "search" => Task::Search,
+                        "trace" => Task::Trace,
                         _ => return Err(format!("bad {flag}: {value}")),
                     }
                 }

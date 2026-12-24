@@ -21,14 +21,9 @@ const MIN_INHERITED: usize = PROGRAM_LEN / 4;
 const TRIALS: usize = 16;
 const MIN_SURVIVALS: usize = TRIALS / 2;
 
-pub struct Census {
-    pub replicators: usize,
-    /// Lowest slot that holds a replicator.
-    pub first: Option<usize>,
-}
-
-/// Uses its own random stream, so taking a census never alters the soup.
-pub fn take_census(soup: &Soup, threads: usize) -> Census {
+/// Slots that hold a replicator, in order. Uses its own random stream, so
+/// taking a census never alters the soup.
+pub fn take_census(soup: &Soup, threads: usize) -> Vec<usize> {
     let rules = soup.rules();
     let programs = soup.programs();
     let chunk = programs.len().div_ceil(threads);
@@ -38,7 +33,7 @@ pub fn take_census(soup: &Soup, threads: usize) -> Census {
         is_replicator(&programs[slot], rules.copy_ops, &mut rng)
     };
 
-    let hits: Vec<usize> = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         let workers: Vec<_> = (0..programs.len())
             .step_by(chunk)
             .map(|start| {
@@ -51,12 +46,7 @@ pub fn take_census(soup: &Soup, threads: usize) -> Census {
             .into_iter()
             .flat_map(|worker| worker.join().expect("census worker panicked"))
             .collect()
-    });
-
-    Census {
-        replicators: hits.len(),
-        first: hits.first().copied(),
-    }
+    })
 }
 
 pub fn is_replicator(program: &Program, copy_ops: CopyOps, rng: &mut Rng) -> bool {
@@ -176,14 +166,14 @@ mod tests {
         const EPOCHS: usize = 100;
 
         let mut soup = soup_with(CopyOps::Enabled);
-        assert_eq!(take_census(&soup, THREADS).replicators, 0);
+        assert_eq!(take_census(&soup, THREADS).len(), 0);
 
         (0..FOUNDERS).for_each(|slot| soup.plant(slot, known_replicator()));
         let start = take_census(&soup, THREADS);
-        assert_eq!((start.replicators, start.first), (FOUNDERS, Some(0)));
+        assert_eq!((start.len(), start.first()), (FOUNDERS, Some(&0)));
 
         (0..EPOCHS).for_each(|_| soup.advance());
-        let count = take_census(&soup, THREADS).replicators;
+        let count = take_census(&soup, THREADS).len();
         assert!(count > SIZE / 10, "only {count}");
     }
 
@@ -194,6 +184,6 @@ mod tests {
         let mut soup = soup_with(CopyOps::Disabled);
         soup.plant(0, known_replicator());
         (0..EPOCHS).for_each(|_| soup.advance());
-        assert_eq!(take_census(&soup, THREADS).replicators, 0);
+        assert_eq!(take_census(&soup, THREADS).len(), 0);
     }
 }

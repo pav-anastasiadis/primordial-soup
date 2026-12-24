@@ -1,5 +1,6 @@
 //! Runs a soup and logs it until replicators take over or time runs out.
 
+mod ancestry;
 mod census;
 mod checkpoint;
 mod metrics;
@@ -15,8 +16,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use ancestry::{write_ancestry, Limit};
 use census::{known_replicator, take_census};
-use options::{AfterTakeover, Options};
+use options::{AfterTakeover, Options, Task};
 use soup::{Rules, Soup};
 use vm::Program;
 
@@ -27,6 +29,7 @@ const CHECKPOINT_EVERY: u64 = 1024;
 /// Replicators in more than 1 of this many slots count as a takeover.
 const TAKEOVER_DIVISOR: usize = 10;
 
+const ANCESTRY_FILE: &str = "ancestry.jsonl";
 const LOG_FILE: &str = "log.csv";
 const CHECKPOINT_FILE: &str = "latest.soup";
 const LOG_HEADER: &str = "epoch,entropy,high_order,distinct,top_count,replicators";
@@ -40,7 +43,12 @@ fn main() -> ExitCode {
         }
     };
 
-    match run(&options) {
+    let result = match options.task {
+        Task::Search => run(&options),
+        Task::Trace => trace(&options),
+    };
+
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
@@ -71,14 +79,14 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
         }
 
         let census = take_census(&soup, options.threads);
-        log_row(&mut log, &soup, census.replicators)?;
+        log_row(&mut log, &soup, census.len())?;
 
-        if let (false, Some(slot)) = (seen_replicator, census.first) {
+        if let (false, Some(slot)) = (seen_replicator, census.first()) {
             seen_replicator = true;
-            report_first(&soup, slot, census.replicators);
+            report_first(&soup, *slot, census.len());
         }
 
-        let took_over = census.replicators > soup.programs().len() / TAKEOVER_DIVISOR;
+        let took_over = census.len() > soup.programs().len() / TAKEOVER_DIVISOR;
         if took_over && options.after_takeover == AfterTakeover::Stop {
             println!("seed {}: takeover at epoch {}", options.seed, soup.epoch());
             break;
@@ -99,13 +107,30 @@ fn run(options: &Options) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn trace(options: &Options) -> Result<(), Box<dyn Error>> {
+    let dir = options.out.join(format!("seed-{}", options.seed));
+    fs::create_dir_all(&dir)?;
+    let path = dir.join(ANCESTRY_FILE);
+
+    let limits = [
+        Limit::Epochs(options.epochs),
+        Limit::Replicators(options.programs / TAKEOVER_DIVISOR),
+    ];
+    let soup = write_ancestry(fresh_soup(options), options.threads, &limits, &path)?;
+
+    println!(
+        "seed {}: traced to epoch {}, digest {:016x}, wrote {}",
+        options.seed,
+        soup.epoch(),
+        soup.digest(),
+        path.display(),
+    );
+    Ok(())
+}
+
 /// Continues from the checkpoint in `dir` if there is one.
 fn open_soup(options: &Options, dir: &Path) -> Result<Soup, Box<dyn Error>> {
-    let rules = Rules {
-        seed: options.seed,
-        mutation_rate: options.mutation_rate,
-        copy_ops: options.copy_ops,
-    };
+    let rules = rules(options);
     let saved = dir.join(CHECKPOINT_FILE);
 
     if saved.exists() {
@@ -118,9 +143,21 @@ fn open_soup(options: &Options, dir: &Path) -> Result<Soup, Box<dyn Error>> {
         return Ok(soup);
     }
 
-    let mut soup = Soup::random(rules, options.programs, options.threads);
+    Ok(fresh_soup(options))
+}
+
+fn fresh_soup(options: &Options) -> Soup {
+    let mut soup = Soup::random(rules(options), options.programs, options.threads);
     (0..options.plant).for_each(|slot| soup.plant(slot, known_replicator()));
-    Ok(soup)
+    soup
+}
+
+fn rules(options: &Options) -> Rules {
+    Rules {
+        seed: options.seed,
+        mutation_rate: options.mutation_rate,
+        copy_ops: options.copy_ops,
+    }
 }
 
 /// Opens the log, dropping rows past `epoch`: a crashed run may have logged

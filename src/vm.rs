@@ -56,6 +56,7 @@ impl Tracer for NoTrace {
 
 /// For each cell, the tape position its byte held before the run.
 /// `+` and `-` change a byte's value but not its origin.
+#[derive(Clone)]
 pub struct OriginTrace {
     origins: [u8; TAPE_LEN],
 }
