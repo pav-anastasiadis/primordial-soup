@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>vm.rs for Rust beginners</title>
+<meta name="claude:search" content="Interactive walkthrough of vm.rs, a small Brainfuck-style interpreter written in Rust. Step through a 128-cell tape and see which Rust line runs, then read each part of the file with clickable Rust words and Python comparisons. A code explainer, tutorial and step debugger in black, white and mint.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0d0c);--ink:light-dark(#0b0d0c,#eafff2);--field:light-dark(#b8f5d0,#10291c);--fieldink:light-dark(#0b0d0c,#eafff2);--a:light-dark(#0b0d0c,#b8f5d0);--aink:light-dark(#fff,#0b0d0c);--b:light-dark(#fff,#23392d);--bink:light-dark(#0b0d0c,#eafff2);--line:light-dark(#0b0d0c,#b8f5d0);--soft:light-dark(#f1f3f2,#171c19);--mark:light-dark(#b8f5d0,#24583c);--dim:light-dark(#4b5450,#a9bbb1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:40px}
+.band{padding:clamp(24px,4vw,52px) max(4vw,16px)}.band>*{max-width:1180px;margin-inline:auto}
+.field{background:var(--field);color:var(--fieldink)}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;margin:0 0 12px}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3.4vw,32px)}h3{font-size:17px;margin:20px 0 4px}
+p,ul{margin:0 0 12px;max-width:68ch}ul{padding-left:20px}
+code,pre,.cell,kbd{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+code,pre,.cell,dt,dd,#code{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+code{font-size:.92em;overflow-wrap:anywhere}
+a{color:inherit;text-underline-offset:3px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px}
+button{font-weight:600;cursor:pointer}button:hover:not(:disabled){background:var(--a);color:var(--aink)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--line);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.row label{display:grid;gap:3px;font-weight:600;font-size:14px;flex:1 1 210px}
+.row label.s{flex:0 1 130px}select,input{width:100%}
+#tape{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));row-gap:46px;column-gap:2px;padding-top:44px;margin-block:4px 14px}
+.cell{position:relative;height:30px;display:grid;place-items:center;font-size:15px;font-weight:700;background:var(--b);color:var(--bink);border-radius:3px}
+.cell.fa{background:var(--a);color:var(--aink)}.cell.small{font-size:13px}
+.cell.on{box-shadow:0 0 0 2px var(--field),0 0 0 4px var(--line)}
+.tags{position:absolute;bottom:calc(100% + 5px);left:50%;translate:-50% 0;font:700 13px/13px "JetBrains Mono",monospace;color:var(--fieldink);text-align:center}
+.tags i{display:block;font-style:normal}
+.cell.start::after{content:attr(data-p);position:absolute;top:100%;left:0;font:600 13px/16px Inter,sans-serif;color:var(--fieldink);white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
+pre{margin:0;background:var(--soft);color:var(--ink);border-radius:8px;padding:12px 0;font-size:13.5px;line-height:1.55;overflow:auto}
+pre span.l{display:block;padding-inline:12px;width:max-content;min-width:100%}pre span.l::before{content:attr(data-n);display:inline-block;width:2.6em;margin-right:12px;text-align:right;color:var(--dim);user-select:none}
+pre span.hit{background:var(--mark);font-weight:700}
+#live{max-height:350px}
+.two>div{position:sticky;top:16px}
+.com{color:var(--dim)}
+.tok{all:unset;cursor:pointer;border-bottom:2px dotted var(--dim)}.tok:hover,.tok.sel{background:var(--a);color:var(--aink)}.tok:focus-visible{outline:2px solid var(--line)}
+#say{font-size:18px;font-weight:600;min-height:5.2em;margin-bottom:10px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}dt{font-family:"JetBrains Mono",monospace;font-size:14px}dd{margin:0;font-weight:600}
+.flow{display:grid;grid-template-columns:1fr auto 1.7fr auto 1fr;gap:10px;align-items:stretch;margin:18px auto}
+.flow>div{border:2px solid var(--line);border-radius:8px;padding:12px 14px}.flow>b{align-self:center;font-size:24px}
+.flow .core{background:var(--field)}.flow p{margin:4px 0 0;font-size:15px}
+.flow ul{margin:8px 0 0;font-size:15px}
+section.part{border-top:2px solid var(--line);padding-top:24px;margin-top:36px}
+.py{border:2px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:14px}.py p{margin:0 0 6px;font-weight:600;font-size:14px}.py pre{background:none;padding:0;border-radius:0}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--dim);vertical-align:top}
+details{border-bottom:2px solid var(--line);padding:12px 0}summary{font-weight:600;cursor:pointer;min-height:32px;font-size:17px}details p{margin:8px 0 0}
+#pop{position:fixed;inset:auto 0 0 0;background:var(--a);color:var(--aink);padding:14px max(4vw,16px);display:flex;gap:16px;align-items:start;z-index:5}
+#pop[hidden]{display:none}#pop p{margin:0;flex:1;max-width:80ch}#pop code{font-weight:700}
+@media(max-width:820px){.two>div{position:static}.field .two>div{order:-1}.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr)}.flow>b{justify-self:center;rotate:90deg}#say{min-height:3.2em}}
+@media(max-width:560px){#tape{grid-template-columns:repeat(16,minmax(0,1fr))}pre{font-size:13px}}
+</style></head><body>
+
+<div class="band field"><div>
+<h1>vm.rs, one step at a time</h1>
+<p><code>vm.rs</code> is a small computer. It takes two 64-byte programs, puts them on one tape, and runs that tape as code. The code can change the tape, so a program can copy itself. Press Step and see which Rust lines run. The first example opens in the middle of a copy; Restart goes to its first step.</p>
+<div class="row">
+<label for="preset">Example<select id="preset"></select></label>
+<label for="code">Program A, up to 64 characters<input id="code" maxlength="64" spellcheck="false" autocomplete="off"></label>
+</div>
+<div id="tape" role="img" aria-label="The 128-cell tape"></div>
+<p id="origin"></p>
+<div class="row">
+<button id="step">Step</button><button id="back">Step back</button><button id="play">Play</button><button id="end">Run to end</button><button id="reset">Restart</button>
+<label class="s" for="speed">Speed<select id="speed"><option value="700">Slow</option><option value="150" selected>Medium</option><option value="16">Fast</option></select></label>
+</div>
+<div class="two">
+<pre id="live" tabindex="0" aria-label="The main loop of vm.rs"></pre>
+<div><p id="say" aria-live="polite"></p><dl id="regs"></dl></div>
+</div></div></div>
+
+<div class="band">
+<h2>What the file contains</h2>
+<p>Only the middle box does real work. The other parts prepare its input, or watch it.</p>
+<div class="flow">
+<div><a href="#tape-parts"><code>join</code></a><p>Puts program A and program B on one 128-byte tape.</p></div><b aria-hidden="true">→</b>
+<div class="core"><a href="#loop"><code>execute</code> and <code>interpret</code></a><p>Read one byte, do its action, go to the next byte. They use:</p>
+<ul><li><a href="#helpers"><code>step_left</code>, <code>find_close</code></a>: move a head, find a bracket</li><li><a href="#tracers"><code>Tracer</code></a>: records where each byte came from</li><li><a href="#cycle"><code>CycleWatch</code></a>: stops a run that only repeats</li></ul></div><b aria-hidden="true">→</b>
+<div><a href="#tape-parts"><code>split</code></a><p>Cuts the changed tape back into two programs.</p></div>
+</div>
+<p><strong>Words with a dotted line are Rust words. Select one to see what it means.</strong> The parts below start with the main loop, not with line 1. The line numbers match the file.</p>
+
+<div id="parts"></div>
+
+<section class="part"><h2>Check yourself</h2>
+<details><summary>Program A starts with <code>+</code>. All pointers are at cell 0. What does the first step change?</summary><p>It changes its own byte. <code>+</code> is 43, so cell 0 becomes 44, which is <code>,</code>. The interpreter has already read the <code>+</code>, so it continues with cell 1. Type <code>+</code> into Program A to see it.</p></details>
+<details><summary>The byte is <code>[</code> and the value under head0 is 5. Which arm of the <code>match</code> runs?</summary><p>The last one, <code>_ =&gt; {}</code>. The <code>LOOP_OPEN</code> arm has the condition <code>if tape[head0] == 0</code>. The condition is false, so Rust tries the next arms and arrives at <code>_</code>. Nothing happens, and the run goes into the loop.</p></details>
+<details><summary><code>find_close</code> takes <code>&amp;Tape</code>, not <code>&amp;mut Tape</code>. What do you know without reading its body?</summary><p>It cannot change the tape. The compiler refuses the program if it tries.</p></details>
+<details><summary>Why does <code>step_left</code> calculate <code>head + TAPE_LEN - 1</code> and not <code>head - 1</code>?</summary><p><code>usize</code> has no negative numbers. At <code>head = 0</code>, the calculation <code>0 - 1</code> stops a debug build with an error. <code>0 + 128 - 1</code> is 127, the last cell, which is the correct answer.</p></details>
+</section>
+</div>
+<div id="pop" role="status" hidden><p></p><button id="close">Close</button></div>
+
+<script>
+{
+const SRC=/*SRC*/;
+/*VM*/
+
+const $=id=>document.getElementById(id),esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const bytes=s=>[...s].map(c=>c.charCodeAt(0)&255);
+const letters=Array.from({length:64},(_,i)=>97+i%26);
+const rep='[[{.>]-]'+'|'.repeat(48)+']-]>.{[[';
+const PRE=[
+ {n:'Replicator on the left: it copies itself',a:rep,at:62},
+ {n:'Replicator on the right: it destroys itself',a:String.fromCharCode(...letters),b:bytes(rep)},
+ {n:'Copy one byte',a:'{.'},
+ {n:'Count down to zero',a:'<[-]',last:5},
+ {n:'A loop that never ends',a:'[]'},
+ {n:'A bracket with no partner',a:']'},
+ {n:'Your own program',a:null}];
+const OWN=PRE.length-1;
+let p=0,code=rep,k=62,s,timer=null;
+
+const start=()=>{const e=PRE[p],a=bytes(code).slice(0,64);while(a.length<64)a.push(126);const t=[...a,...(e.b||letters)];if(e.last!==undefined)t[N-1]=e.last;return fresh(t)};
+const go=to=>{s=start();while(s.n<to&&!s.halt)step(s);k=s.n;draw()};
+const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='Play'};
+
+const show=v=>v===0?'∅':v>32&&v<127?String.fromCharCode(v):v<33?String(v):'·';
+const val=v=>v>32&&v<127?`${String.fromCharCode(v)} (${v})`:String(v);
+
+// What the next step will do: the lines to mark, and one or two sentences.
+function next(s){
+  if(s.halt==='TapeEnd')return[160,162,'The run is finished. ip went past the last cell, so the result is Halt::TapeEnd.'];
+  if(s.halt==='UnmatchedBracket')return s.t[s.ip]===91?[191,191,'The run is finished. This [ has no matching ], so the result is Halt::UnmatchedBracket.']:[200,200,'The run is finished. This ] has no matching [, so the result is Halt::UnmatchedBracket.'];
+  if(s.halt==='ReadLimit')return s.early?[196,198,'The run is finished early. CycleWatch saw the same position again with no change to the tape. The rest would only repeat, so the result is Halt::ReadLimit.']:[208,208,'The run is finished. It read 8192 bytes, so the result is Halt::ReadLimit.'];
+  if(s.n===MAX)return[208,208,'The loop has read 8192 bytes. It stops here.'];
+  if(s.ip===N)return[160,162,'ip is 128, which is past the last cell. The run stops.'];
+  const{t,ip,h0,h1}=s,c=String.fromCharCode(t[ip]),x=`Cell ${ip} holds ${show(t[ip])}. `;
+  const mv=(l,h,from,to)=>[l,l,`${x}Move ${h} from cell ${from} to cell ${to}.`+(Math.abs(from-to)>1?' It wraps around the end of the tape.':'')];
+  switch(c){
+    case'<':return mv(165,'head0',h0,(h0+N-1)%N);
+    case'>':return mv(166,'head0',h0,(h0+1)%N);
+    case'{':return mv(167,'head1',h1,(h1+N-1)%N);
+    case'}':return mv(168,'head1',h1,(h1+1)%N);
+    case'-':return[169,172,`${x}Subtract 1 from cell ${h0}: ${val(t[h0])} becomes ${val((t[h0]+255)%256)}.`];
+    case'+':return[173,176,`${x}Add 1 to cell ${h0}: ${val(t[h0])} becomes ${val((t[h0]+1)%256)}.`];
+    case'.':return[178,182,`${x}Copy ${show(t[h0])} from cell ${h0} (head0) to cell ${h1} (head1).`];
+    case',':return[183,187,`${x}Copy ${show(t[h1])} from cell ${h1} (head1) to cell ${h0} (head0).`];
+    case'[':if(t[h0]===0){const m=match(t,ip,1);return m<0?[191,191,x+'The value under head0 is 0, but there is no matching ]. The run stops.']:[189,190,`${x}The value under head0 is 0. Jump forward past the ] at cell ${m}.`]}
+      return[202,202,`${x}The value under head0 is not 0, so the condition on line 189 is false. Do nothing and go into the loop.`];
+    case']':if(t[h0]!==0){const m=match(t,ip,-1);return m<0?[200,200,x+'The value under head0 is not 0, but there is no matching [. The run stops.']:[193,199,`${x}The value under head0 is not 0. Jump back to the [ at cell ${m} and do the loop again.`]}
+      return[202,202,`${x}The value under head0 is 0, so the condition on line 193 is false. Do nothing and leave the loop.`];
+  }
+  return[202,202,x+'This is not an instruction. Do nothing.']}
+
+const D={
+'pub':'Other files can use this item. Without <code>pub</code>, an item is private to its file (its module).',
+'const':'A fixed value that the compiler puts into the program. You must write its type.',
+'usize':'A whole number with no negative values, large enough to index any list. Rust uses it for all positions and lengths.',
+'u8':'One byte: a whole number from 0 to 255.',
+'u64':'A 64-bit whole number with no negative values.',
+"b'":'The <code>b</code> gives the byte number of the character. <code>b\'+\'</code> is the number 43.',
+'<<':'Shift left. <code>1 &lt;&lt; 13</code> is 2 to the power 13, which is 8192.',
+'type':'A second name for an existing type. <code>Tape</code> means exactly <code>[u8; 128]</code>.',
+'enum':'A type that has a fixed list of possible values. A <code>Halt</code> is one of three things and never anything else.',
+'struct':'A group of named fields, like a Python dataclass.',
+'impl':'Contains the functions that belong to a type. <code>impl Tracer for X</code> means: this is how X does what <code>Tracer</code> asks for.',
+'trait':'A list of functions that a type promises to have. It is like an interface or a Python <code>Protocol</code>.',
+'fn':'Starts a function.',
+'->':'The type that comes after the arrow is the type that the function returns.',
+'=>':'In a <code>match</code>: if the pattern on the left fits, do the thing on the right.',
+'let':'Makes a new variable. It cannot change unless you also write <code>mut</code>.',
+'mut':'This variable can change. In Rust, variables cannot change by default.',
+'&mut':'A mutable reference. The function borrows the value and can change it. The owner sees the changes. While it exists, no other code can use the value.',
+'&':'A shared reference. The function borrows the value to read it. It cannot change the value, and no copy is made.',
+'self':'The value that the function was called on, as in Python. <code>&amp;self</code> can read it. <code>&amp;mut self</code> can change it.',
+'Self':'The type that this <code>impl</code> block is for. It saves you from writing the name again.',
+'match':'Compares a value with a list of patterns, from top to bottom, and runs the first that fits. The compiler refuses a <code>match</code> that does not cover every possible value.',
+'_':'"Anything". In a <code>match</code> it fits every value that is left. In <code>for _ in</code> it means that the counter is not used.',
+'Option':'A value that is there, or is not there. It is <code>Some(value)</code> or <code>None</code>. You must handle both before you can use the value.',
+'Some':'The <code>Option</code> case that contains a value. In a pattern, <code>Some(close)</code> takes the value out and names it <code>close</code>.',
+'None':'The <code>Option</code> case with no value.',
+'..':'A range. <code>0..5</code> is 0, 1, 2, 3, 4. Without a start or an end, it goes to the edge: <code>tape[64..]</code> is cell 64 to the last cell.',
+'..=':'A range that includes its end. <code>0..=5</code> is 0 to 5.',
+'as':'Converts a number to a different number type.',
+'::':'Gets an item from inside a type or module. <code>Halt::TapeEnd</code> is the value <code>TapeEnd</code> of the type <code>Halt</code>.',
+'|x|':'A small function with no name. The names between the bars are its inputs. It is like a Python <code>lambda</code>.',
+'|=':'"Or, and store the result". <code>edited |= x</code> makes <code>edited</code> true if <code>x</code> is true, and never makes it false.',
+'<T':'<code>T</code> stands for a type that the caller chooses. <code>T: Tracer</code> means that any type is allowed if it has the <code>Tracer</code> functions.',
+'derive':'Asks the compiler to write standard functions for this type. <code>PartialEq</code> gives <code>==</code>. <code>Copy</code> lets you pass the value freely. <code>Debug</code> lets you print it.',
+'cfg':'The next item exists only when you build the tests. It is not in the real program.',
+'wrap':'Arithmetic that goes around at the edge: 255 + 1 is 0, and 0 - 1 is 255. The normal <code>+</code> stops a debug build with an error there.',
+'from_fn':'Builds an array. It calls your small function once for each position.',
+'copy_from_slice':'Copies all bytes from one piece of memory to another. Both must have the same length.',
+'.rev()':'Goes through the range backwards.',
+'return':'Leaves the function now. At the end of a function you do not need it: the last line without a semicolon is the result.',
+'continue':'Goes to the next turn of the loop now.',
+'bool':'True or false.'};
+const RX=/(\/\/.*)|(#\[derive.*?\])|(#\[cfg\(test\)\])|(b'.')|(&mut\b)|(\|\w+(?:: \w+)?\|)|(<T: Tracer>)|(wrapping_\w+)|(\.rev\(\))|(&&|\|\||\|=|\.\.=|\.\.|->|=>|::|<<)|(&)|\b(pub|const|usize|u8|type|enum|struct|impl|trait|fn|let|mut|self|Self|match|_|Option|Some|None|as|from_fn|copy_from_slice|return|continue|bool)\b/g;
+const keys=[,,'derive','cfg',"b'",'&mut','|x|','<T','wrap'];
+function hl(line,tokens){let out='',at=0;for(const m of line.matchAll(RX)){out+=esc(line.slice(at,m.index));at=m.index+m[0].length;
+  if(m[1]){out+=`<span class="com">${esc(m[0])}</span>`;continue}
+  const g=m.findIndex((v,i)=>i&&v!==undefined),key=keys[g]||m[0];
+  out+=tokens&&D[key]?`<button class="tok" data-k="${esc(key)}">${esc(m[0])}</button>`:esc(m[0])}
+  return out+esc(line.slice(at))}
+const listing=(a,b,tokens)=>SRC.slice(a-1,b).map((l,i)=>`<span class="l" data-n="${a+i}">${hl(l,tokens)||' '}</span>`).join('');
+
+const PARTS=[
+{id:'loop',t:'The main loop',r:[[144,209]],h:`
+<p>This is the full interpreter. It holds three positions: <code>ip</code> is the byte to run, and <code>head0</code> and <code>head1</code> point to data. All three start at cell 0 of the same tape.</p>
+<p><strong>The inputs.</strong> <code>tape: &amp;mut Tape</code> means that the function borrows the caller's tape and can change it. It does not return a new tape. It returns only a <code>Halt</code>, which tells why the run stopped.</p>
+<p><strong>The match.</strong> Each arm has the form <code>pattern =&gt; action</code>. Names in capitals are the constants from the top of the file. Some arms also have a condition after <code>if</code>. If the condition is false, Rust continues to the next arms.</p>
+<p><strong>The jump.</strong> <code>find_close</code> can fail, so it returns an <code>Option</code>. The inner <code>match</code> must handle both results: <code>Some(close)</code> moves <code>ip</code>, and <code>None</code> stops the run.</p>
+<p><strong>The last line</strong> has no semicolon and no <code>return</code>. In Rust, that makes it the result of the function.</p>`,
+py:`for _ in range(MAX_READS):
+    if ip == TAPE_LEN:
+        return "TapeEnd"
+    op = tape[ip]
+    if op == ord("<"):
+        head0 = (head0 - 1) % TAPE_LEN
+    elif op == ord("+"):
+        tape[head0] = (tape[head0] + 1) % 256
+    elif op == ord("[") and tape[head0] == 0:
+        close = find_close(tape, ip)
+        if close is None:
+            return "UnmatchedBracket"
+        ip = close
+    # ... the other instructions
+    ip += 1
+return "ReadLimit"`},
+{id:'helpers',t:'Move a head, find a bracket',r:[[211,256]],h:`
+<p><code>step_left</code> and <code>step_right</code> make the tape a ring. The operator <code>%</code> gives the remainder, so cell 128 becomes cell 0.</p>
+<p><code>find_close</code> starts at a <code>[</code> and counts. Each <code>[</code> adds 1 and each <code>]</code> subtracts 1. When the count is 0 again, that <code>]</code> is the partner. This is how nested loops work.</p>
+<p><code>find_open</code> does the same in the other direction.</p>
+<p>The search happens again on every jump. A faster interpreter would remember the result, but here the code can overwrite its own brackets during the run.</p>`,
+py:`def find_close(tape, open):
+    depth = 0
+    for cell in range(open, TAPE_LEN):
+        if tape[cell] == ord("["):
+            depth += 1
+        elif tape[cell] == ord("]"):
+            depth -= 1
+        else:
+            continue
+        if depth == 0:
+            return cell
+    return None`},
+{id:'names',t:'Names for the numbers',r:[[9,41]],h:`
+<p>The top of the file gives a name to each number and to each instruction. The rest of the code uses only the names.</p>
+<p><code>[u8; PROGRAM_LEN]</code> is an array of exactly 64 bytes. The length is part of the type. If you pass a tape where a program is necessary, the code does not compile.</p>
+<p>The two <code>enum</code> types replace strings and true/false flags. A function call then says <code>CopyOps::Disabled</code>, not only <code>false</code>, and a spelling error does not compile.</p>`,
+py:`class Halt(Enum):
+    TAPE_END = 1
+    READ_LIMIT = 2
+    UNMATCHED_BRACKET = 3`},
+{id:'tape-parts',t:'Make the tape, cut the tape',r:[[84,94]],h:`
+<p><code>join</code> makes a tape of 128 zeros. It then copies the left program into the first half and the right program into the second half. The last line, <code>tape</code>, is the result.</p>
+<p><code>split</code> does the opposite. <code>half</code> is a small function with no name of its own, stored in a variable. It is called with 0 and with 64. The result is a pair, as with a Python tuple.</p>
+<h3>Three ways to pass a value</h3>
+<table><tr><th>In the function</th><th>What the function can do</th></tr>
+<tr><td><code>&amp;Tape</code></td><td>Read the caller's tape</td></tr>
+<tr><td><code>&amp;mut Tape</code></td><td>Read and change the caller's tape</td></tr>
+<tr><td><code>Tape</code></td><td>Use its own tape. The caller's tape does not change</td></tr></table>`,
+py:`def join(left, right):
+    return bytearray(left + right)
+
+def split(tape):
+    return tape[:64], tape[64:]`},
+{id:'tracers',t:'Record where each byte came from',r:[[43,82]],h:`
+<p>Sometimes we must know which bytes a program copied. Most of the time we do not, and speed is more important. The <code>Tracer</code> trait lets one interpreter do both.</p>
+<p><code>NoTrace</code> does nothing. It is a struct with no fields. <code>OriginTrace</code> keeps a second array. For each cell, that array holds the position where the byte was at the start.</p>
+<p><code>execute&lt;T: Tracer&gt;</code> accepts either type. The compiler makes a separate version of the function for each one. In the <code>NoTrace</code> version it can remove the empty calls, so they cost nothing.</p>
+<p>The tape at the top of this page uses the same method. A cell changes colour when its byte comes from the other program.</p>`,
+py:`class Tracer(Protocol):
+    def copied(self, frm: int, to: int) -> bool: ...
+
+class NoTrace:
+    def copied(self, frm, to):
+        return False`},
+{id:'cycle',t:'Stop a run that only repeats',r:[[96,142]],h:`
+<p>This is the most difficult part, and it exists only for speed. You can understand the rest of the file without it.</p>
+<p>In a test of one shuffled soup, about 6% of the pairs ran until the limit of 8192 reads. They used most of the time. <code>CycleWatch</code> finds many of these early.</p>
+<p><strong>The idea.</strong> The next step depends only on the tape and the three positions. If all of them are the same as before, the run must repeat for ever.</p>
+<ul><li><code>anchor</code> is a remembered set of three positions.</li><li><code>edited</code> tells if something changed after that.</li><li>If the run is at the anchor again and <code>edited</code> is false, it is stuck.</li><li><code>patience</code> is the number of jumps before it selects a new anchor. It doubles each time, so long cycles are found too.</li></ul>
+<p>The check occurs only at a jump back, because a run cannot continue for ever without one. The result is the same as without the check. A test compares the two on 60,000 tapes.</p>`}];
+$('parts').innerHTML=PARTS.map(x=>`<section class="part" id="${x.id}"><h2>${x.t}</h2><div class="two"><pre tabindex="0">${x.r.map(r=>listing(r[0],r[1],true)).join('')}</pre><div>${x.h}${x.py?`<div class="py"><p>The same idea in Python</p><pre tabindex="0">${esc(x.py)}</pre></div>`:''}</div></div></section>`).join('');
+$('live').innerHTML=listing(159,208,false);
+$('preset').innerHTML=PRE.map((e,i)=>`<option value="${i}">${e.n}</option>`).join('');
+
+function draw(){
+  const[a,b,text]=next(s);
+  $('tape').innerHTML=Array.from(s.t,(v,i)=>{const tags=[[s.ip,'ip'],[s.h0,'h0'],[s.h1,'h1']].filter(x=>x[0]===i).map(x=>`<i>${x[1]}</i>`).join('');
+    const c=show(v);return`<div class="cell${s.o[i]<HALF?' fa':''}${tags?' on':''}${c.length>1?' small':''}${i%64?'':' start'}" data-p="${i?'Program B, cells 64 to 127':'Program A, cells 0 to 63'}">${esc(c)}${tags?`<span class="tags">${tags}</span>`:''}</div>`}).join('');
+  const inB=s.o.slice(HALF).filter(o=>o<HALF).length,inA=s.o.slice(0,HALF).filter(o=>o>=HALF).length;
+  $('origin').textContent=`Dark and light cells show which program a byte started in. Now ${inB} of B's 64 bytes came from A, and ${inA} of A's 64 bytes came from B. ∅ is the value 0. In your own program, ~ fills the empty cells.`;
+  $('tape').setAttribute('aria-label',`The 128-cell tape. ip at cell ${s.ip}, head0 at cell ${s.h0}, head1 at cell ${s.h1}.`);
+  $('say').textContent=text;
+  $('regs').innerHTML=[['ip',s.ip],['head0',`cell ${s.h0}, value ${val(s.t[s.h0])}`],['head1',`cell ${s.h1}, value ${val(s.t[s.h1])}`],['bytes read',`${s.n} of ${MAX}`],['result',s.halt?'Halt::'+s.halt:'still running']].map(([x,y])=>`<dt>${x}</dt><dd>${esc(String(y))}</dd>`).join('');
+  const box=$('live');let first;for(const l of box.children){const n=+l.dataset.n,on=n>=a&&n<=b;l.classList.toggle('hit',on);if(on&&!first)first=l}
+  if(first)box.scrollTop=first.offsetTop-box.offsetTop-box.clientHeight/3;
+  $('step').disabled=$('end').disabled=$('play').disabled=!!s.halt;$('back').disabled=k===0&&!s.halt;
+  $('preset').value=p;if($('code').value!==code)$('code').value=code}
+const one=()=>{step(s);k=s.n;if(s.halt)stop();draw()};
+
+$('step').onclick=()=>{stop();one()};
+$('back').onclick=()=>{stop();if(s.halt&&s.n===k&&(s.halt==='TapeEnd'||(s.halt==='ReadLimit'&&!s.early)))go(k);else go(k-1)};
+$('end').onclick=()=>{stop();while(!s.halt)step(s);k=s.n;draw()};
+$('reset').onclick=()=>{stop();go(0)};
+const run=()=>{stop();$('play').textContent='Pause';timer=setInterval(one,+$('speed').value)};
+$('play').onclick=()=>timer?stop():run();
+$('speed').onchange=()=>timer&&run();
+$('preset').onchange=e=>{stop();p=+e.target.value;if(p!==OWN)code=PRE[p].a;go(0);if(p===OWN)$('code').focus()};
+$('code').oninput=e=>{stop();p=OWN;code=e.target.value;go(0)};
+
+let sel=null;
+const shut=()=>{$('pop').hidden=true;sel?.classList.remove('sel');sel=null};
+document.addEventListener('click',e=>{const b=e.target.closest('.tok');if(!b)return;sel?.classList.remove('sel');sel=b;b.classList.add('sel');$('pop').firstElementChild.innerHTML=`<code>${esc(b.textContent)}</code>&ensp;${D[b.dataset.k]}`;$('pop').hidden=false});
+$('close').onclick=shut;document.addEventListener('keydown',e=>e.key==='Escape'&&shut());
+
+const boot=d=>{if(d&&PRE[d.p]&&typeof d.code==='string'){p=d.p;code=d.code.slice(0,64);k=d.k|0}go(k)};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({p,code,k}));
+go(k);if(hot?.ready)hot.ready(boot);else if(hot?.data)boot(hot.data);
+}
+</script></body></html>

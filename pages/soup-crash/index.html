@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Self-poisoning replicators</title>
+<meta name="claude:search" content="Interactive viewer of an artificial life run: a soup of random byte programs where self-copying programs emerge, crash and are replaced. Play the map over time, read the chart of copiers and zeros, and try how zeros stop one copy loop but not another. Dark teal petri-dish map in coral and yellow. Primordial soup, BFF, digital evolution.">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#073b3f;--deep:#042629;--cell:#12565a;--ink:#f1fbf7;--dim:#a9cfcb;--old:#ff7a66;--new:#ffe07a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}.band>*{max-width:1160px;margin-inline:auto}.deep{background:var(--deep)}
+h1,h2{font-family:Fraunces,Georgia,serif;line-height:1.06;margin:0 0 14px}h1{font-size:clamp(33px,4.6vw,50px)}h2{font-size:clamp(25px,3.2vw,34px)}
+p{margin:0 0 14px;max-width:66ch}code,.c{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-ligatures:none}
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:center}
+canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;background:var(--deep);border-radius:6px}
+b.old{color:var(--old)}b.new{color:var(--new)}b.zero{color:var(--ink);background:#010f10;padding:0 6px;border-radius:4px}
+.nums{display:grid;grid-template-columns:repeat(3,auto);gap:4px 18px;margin:18px 0;justify-content:start}.nums b{font:700 clamp(25px,3vw,34px)/1.1 Fraunces,Georgia,serif}.nums span{font-size:14px;color:var(--dim);grid-row:2}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:8px 18px;border:0;border-radius:6px;background:var(--ink);color:var(--deep);cursor:pointer}button:hover{background:var(--new)}
+button.q{background:var(--cell);color:var(--ink)}button.q:hover{background:var(--new);color:var(--deep)}
+:focus-visible{outline:3px solid var(--new);outline-offset:3px}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--new);margin:0}label{font-weight:600;font-size:15px}
+svg{display:block;width:100%;height:320px;touch-action:pan-y;cursor:crosshair}svg text{font:600 14px Inter,sans-serif;fill:var(--dim)}
+.strip{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;margin:6px 0 4px}.strip i{font:700 13px/26px "JetBrains Mono",monospace;font-style:normal;text-align:center;background:var(--cell);border-radius:2px;height:26px;font-variant-ligatures:none}
+.strip i.old{background:var(--old);color:var(--deep)}.strip i.new{background:var(--new);color:var(--deep)}.strip i.z{background:#010f10;color:var(--ink)}
+.demo{display:grid;gap:18px;margin-top:18px}.demo p{margin:0}
+.bars{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 3.5em;gap:8px 14px;align-items:center;margin:10px 0 22px}.bars div{background:var(--cell);height:26px;border-radius:3px}.bars div i{display:block;height:100%;border-radius:3px;min-width:3px}.bars b{text-align:right}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px)}
+@media(max-width:700px){.top,.two{grid-template-columns:minmax(0,1fr)}.strip{grid-template-columns:repeat(16,minmax(0,1fr))}.bars{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 3em}}
+</style></head><body>
+<div class="band"><div class="top">
+<div><canvas id="map" width="512" height="512" role="img" aria-label="Map of 4,096 programs, coloured by whether they copy themselves"></canvas></div>
+<div><h1>The first replicators to spread poisoned their own soup</h1>
+<p>Each square is one 64-byte program in a soup that started as random noise. <b class="old">Coral</b> programs copy themselves, but a 0 in their path stops them. <b class="new">Yellow</b> programs copy themselves past a partner's zeros. The <b class="zero">darker</b> a square, the more zeros it holds.</p>
+<div class="nums"><b id="e"></b><b id="o" class="old"></b><b id="n" class="new"></b><span>epoch</span><span>stopped by zeros</span><span>not stopped</span></div>
+<p id="cap" style="min-height:4.8em"></p>
+<label for="t">Time</label><input type="range" id="t" min="0" max="1" value="0">
+<div class="row"><button id="play">Play</button><button class="q" data-e="1900">Before</button><button class="q" data-e="1968">Boom</button><button class="q" data-e="2300">Crash</button><button class="q" data-e="2604">Takeover</button></div>
+</div></div></div>
+
+<div class="band deep"><div><h2 id="ch"></h2><p>Share of the mapped programs that copy themselves, and share of all bytes that are 0. Select a point to go to that time.</p><svg id="chart" role="img" aria-label="Copiers stopped by zeros rise and fall as zeros rise; copiers not stopped by zeros take over at the end"></svg></div></div>
+
+<div class="band"><div><h2>One 0 is enough to stop the first kind</h2>
+<p>A copy loop runs until its head reads a 0. The two kinds check at different moments. The first loop, <code>[,&gt;}&lt;&lt;]</code>, copies a byte, moves on, and then checks the partner's <em>next</em> byte. The second, <code>[&lt;,}]</code>, checks the byte it has just copied. Copying runs from the last cell to the first.</p>
+<div class="row"><div style="flex:1 1 260px"><label for="k">Zeros in the partner: <span id="kv"></span></label><input type="range" id="k" min="0" max="16" value="2"></div><button id="mix">Move the zeros</button></div>
+<div class="demo"><div><p>Partner before the meeting</p><div class="strip" id="s0"></div></div>
+<div><p id="t1"></p><div class="strip" id="s1"></div></div><div><p id="t2"></p><div class="strip" id="s2"></div></div></div>
+<p style="font-size:15px;color:var(--dim);margin-top:14px">These are real programs from the run, on the left of the tape. Zeros inside the programs themselves were replaced, so that only the partner's zeros matter.</p></div></div>
+
+<div class="band deep"><div><h2>The test: take the zeros away and it recovers</h2>
+<p>I ran a program of each kind against 600 programs drawn from the crashed soup at epoch 2,000. The bars show how often it copied at least 90% of its bytes.</p>
+<div class="two"><div><p><b class="old">Stopped by zeros</b></p><div class="bars" id="b1"></div></div><div><p><b class="new">Not stopped by zeros</b></p><div class="bars" id="b2"></div></div></div>
+<p>Removing every instruction from the partners changed nothing, so hostile code did not stop the copying. The first kind also made the poison: in sampled meetings at epochs 1,940 and 1,960, those led by its loop produced at least 96% of the new zeros.</p></div></div>
+
+<div class="band"><div><h2>What this does not show</h2>
+<p>This is one run, seed 6. Two other runs were also taken over, and I have not checked them for the same crash. The map shows 4,096 of 131,072 programs. Colours come from a behaviour test, not from ancestry: a program counts as a copier if it copies at least 16 of its bytes for two generations in a clean partner. All copying tests put the program on the left, the side that runs first. A single replicator also appeared earlier, at epoch 1,324, and died out before it spread.</p>
+<p>The setup follows <em>Computational Life</em> (Agüera y Arcas et al., 2024), with random programs that meet in pairs, run as one tape, and mutate slightly.</p></div></div>
+
+<script>
+{
+// JavaScript copy of src/vm.rs, always with origin tracing. The web pages embed
+// this file. check_vm.js proves that it matches the Rust version.
+
+const N=128,HALF=64,MAX=8192;
+const fresh=b=>({t:Uint8Array.from(b),o:Array.from({length:N},(_,i)=>i),ip:0,h0:0,h1:0,n:0,halt:null,early:false,w:{a:'',e:true,p:1,j:0}});
+function match(t,from,dir){let d=0;for(let i=from;i>=0&&i<N;i+=dir){if(t[i]===91)d+=dir;else if(t[i]===93)d-=dir;else continue;if(d===0)return i}return -1}
+function stuck(w,state){
+  if(!w.e&&state===w.a)return true;
+  if(w.e||w.j===0){w.p=w.e?1:2*w.p;w.j=w.p;w.a=state;w.e=false}
+  w.j--;return false}
+function copy(s,from,to){s.w.e=s.w.e||s.t[to]!==s.t[from]||s.o[to]!==s.o[from];s.t[to]=s.t[from];s.o[to]=s.o[from]}
+function step(s){
+  if(s.halt)return;
+  if(s.n===MAX){s.halt='ReadLimit';return}
+  if(s.ip===N){s.halt='TapeEnd';return}
+  const c=String.fromCharCode(s.t[s.ip]);s.n++;
+  if(c==='<')s.h0=(s.h0+N-1)%N;
+  else if(c==='>')s.h0=(s.h0+1)%N;
+  else if(c==='{')s.h1=(s.h1+N-1)%N;
+  else if(c==='}')s.h1=(s.h1+1)%N;
+  else if(c==='-'){s.t[s.h0]--;s.w.e=true}
+  else if(c==='+'){s.t[s.h0]++;s.w.e=true}
+  else if(c==='.')copy(s,s.h0,s.h1);
+  else if(c===',')copy(s,s.h1,s.h0);
+  else if(c==='['&&s.t[s.h0]===0){const m=match(s.t,s.ip,1);if(m<0){s.halt='UnmatchedBracket';return}s.ip=m}
+  else if(c===']'&&s.t[s.h0]!==0){const m=match(s.t,s.ip,-1);if(m<0){s.halt='UnmatchedBracket';return}s.ip=m;
+    if(stuck(s.w,[m,s.h0,s.h1].join())){s.halt='ReadLimit';s.early=true;return}}
+  s.ip++}
+
+
+if (typeof module !== 'undefined') { module.exports = { fresh, step }; }
+
+const FAM={"early": [205, 83, 72, 171, 140, 91, 139, 222, 31, 94, 13, 59, 44, 62, 125, 54, 60, 71, 71, 71, 71, 71, 71, 71, 71, 71, 60, 54, 54, 93, 93, 54, 54, 60, 71, 71, 71, 71, 71, 71, 71, 71, 71, 60, 54, 125, 62, 44, 59, 13, 94, 31, 222, 91, 91, 144, 0, 0, 9, 11, 218, 155, 157, 60], "late": [44, 71, 71, 195, 71, 91, 60, 44, 125, 93, 125, 60, 91, 60, 125, 93, 125, 44, 60, 91, 71, 195, 71, 44, 44, 6, 71, 125, 71, 54, 71, 54, 71, 125, 71, 71, 44, 44, 71, 195, 71, 91, 60, 44, 125, 93, 125, 60, 91, 60, 125, 93, 125, 44, 60, 91, 71, 195, 71, 71, 145, 145, 145, 145]};
+const $=i=>document.getElementById(i),C=['#12565a','#ff7a66','#ffe07a'];
+// darken towards black by zero bucket 0-7
+const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),shade=C.map((c,l)=>Array.from({length:8},(_,z)=>{const f=1-z*(l?.055:.125);return hex(c).map(v=>Math.round(v*f))}));
+let F=[],at=0,timer=null;
+const cx=$('map').getContext('2d'),off=document.createElement('canvas');off.width=off.height=64;const ox=off.getContext('2d');
+const pct=v=>(v<10?v.toFixed(1):Math.round(v))+'%';
+const CAP=[[1900,'Noise. The map shows almost no copiers yet.'],[1948,'The first kind spreads fast. The meetings it leads also add zeros to the soup.'],[1976,'Zeros now stop most copies. The first kind shrinks, and the soup goes dark.'],[2100,'The first kind dies out. The zeros stay, because almost nothing overwrites them.'],[2562,'A second kind appears that zeros cannot stop. It overwrites the dark programs and clears the soup.']];
+function draw(){const f=F[at],im=ox.createImageData(64,64);for(let i=0;i<4096;i++){const v=f.c.charCodeAt(i)-65,s=shade[v>>3][v&7];im.data.set([...s,255],i*4)}
+ ox.putImageData(im,0,0);cx.imageSmoothingEnabled=false;cx.drawImage(off,0,0,512,512);
+ $('e').textContent=f.e.toLocaleString('en');$('o').textContent=pct(f.fragile);$('n').textContent=pct(f.immune);$('cap').textContent=CAP.filter(c=>c[0]<=f.e).at(-1)[1]+` ${pct(f.zero)} of all bytes are 0.`;$('t').value=at;$('t').setAttribute('aria-valuetext','epoch '+f.e);cursor()}
+let X=()=>0;
+function cursor(){const l=$('cur');if(l){l.setAttribute('x1',X(F[at].e));l.setAttribute('x2',X(F[at].e))}}
+function chart(){if(!F.length)return;const w=$('chart').clientWidth,h=320,L=38,R=12,T=26,B=28,e0=F[0].e,e1=F.at(-1).e,m=Math.ceil(Math.max(...F.map(f=>Math.max(f.fragile,f.immune,f.zero)))/10)*10;
+ X=e=>L+(e-e0)/(e1-e0)*(w-L-R);const Y=v=>h-B-v/m*(h-T-B),path=k=>F.map((f,i)=>(i?'L':'M')+X(f.e).toFixed(1)+' '+Y(f[k]).toFixed(1)).join('');
+ const pk=F.reduce((a,b)=>b.fragile>a.fragile?b:a),mid=F.find(f=>f.e>=2320);let s='';
+ for(let v=0;v<=m;v+=m/2)s+=`<line x1="${L}" x2="${w-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#12565a"/><text x="0" y="${Y(v)+5}">${v}%</text>`;
+ for(const e of w>600?[1900,2100,2300,2500]:[1900,2300])s+=`<text x="${X(e)}" y="${h-6}" text-anchor="${e===1900?'start':'middle'}">${e===1900?'epoch ':''}${e.toLocaleString('en')}</text>`;
+ s+=`<path d="${path('fragile')}L${X(e1)} ${Y(0)}L${X(e0)} ${Y(0)}Z" fill="#ff7a66" opacity=".35"/><path d="${path('fragile')}" fill="none" stroke="#ff7a66" stroke-width="3"/><path d="${path('zero')}" fill="none" stroke="#f1fbf7" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/><path d="${path('immune')}" fill="none" stroke="#ffe07a" stroke-width="3"/>`;
+ s+=`<text x="${X(pk.e)+12}" y="${Y(pk.fragile)+4}" style="fill:#ff7a66">stopped by zeros</text><text x="${X(mid.e)}" y="${Y(mid.zero)-12}" text-anchor="middle" style="fill:#f1fbf7">bytes that are 0</text><text x="${X(e1)-14}" y="${T-8}" text-anchor="end" style="fill:#ffe07a">not stopped</text><line id="cur" y1="${T-4}" y2="${h-B}" stroke="#f1fbf7" stroke-width="2"/>`;
+ $('chart').innerHTML=s;cursor()}
+const go=i=>{at=Math.max(0,Math.min(F.length-1,i));draw()},near=e=>F.reduce((b,f,i)=>Math.abs(f.e-e)<Math.abs(F[b].e-e)?i:b,0);
+const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='Play'};
+$('play').onclick=()=>{if(timer)return stop();if(at===F.length-1)at=0;$('play').textContent='Pause';timer=setInterval(()=>{if(at>=F.length-1)return stop();go(at+1)},140)};
+$('t').oninput=e=>{stop();go(+e.target.value)};
+document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{stop();go(near(+b.dataset.e))});
+$('chart').onclick=e=>{stop();const r=$('chart').getBoundingClientRect(),x=e.clientX-r.left;go(F.reduce((b,f,i)=>Math.abs(X(f.e)-x)<Math.abs(X(F[b].e)-x)?i:b,0))};
+
+const clean=p=>p.map(b=>b||124),esc=c=>({'<':'&lt;','>':'&gt;','&':'&amp;'})[c]||c,ch=b=>b===0?'0':b>32&&b<127?esc(String.fromCharCode(b)):'·';
+let spots=[];const mix=()=>{const a=Array.from({length:64},(_,i)=>i);for(let i=63;i;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}spots=a};
+function demo(){const k=+$('k').value,p=Array.from({length:64},(_,i)=>97+i%26);spots.slice(0,k).forEach(i=>p[i]=0);$('kv').textContent=k;
+ $('s0').innerHTML=p.map(b=>`<i class="${b?'':'z'}">${ch(b)}</i>`).join('');
+ [['early','old','1','Stopped by zeros'],['late','new','2','Not stopped by zeros']].forEach(([n,cls,i,t])=>{const s=fresh([...clean(FAM[n]),...p]);while(!s.halt)step(s);const b=[...s.t.slice(64)],o=s.o.slice(64);
+  $('s'+i).innerHTML=b.map((v,j)=>`<i class="${v?o[j]<64?cls:'':'z'}">${ch(v)}</i>`).join('');const c=o.filter(x=>x<64).length;$('t'+i).innerHTML=`<b class="${cls}">${t}</b>: ${c} of 64 cells copied, zeros left: ${b.filter(v=>!v).length}`})}
+$('k').oninput=demo;$('mix').onclick=()=>{mix();demo()};
+const bars=(id,col,v)=>$(id).innerHTML=['Partners as they were','Zeros swapped for other bytes','Instructions removed'].map((n,i)=>`<span>${n}</span><div><i style="width:${v[i]}%;background:${col}"></i></div><b>${v[i]}%</b>`).join('');
+bars('b1','#ff7a66',[3,100,3]);bars('b2','#ffe07a',[100,100,100]);
+spots=[41,12,55,30,3,60,22,48,8,36,17,51,26,63,5,45,...Array.from({length:64},(_,i)=>i)];demo();
+fetch('frames.json').then(r=>r.json()).then(d=>{F=d;$('t').max=F.length-1;const pk=F.reduce((a,b)=>b.fragile>a.fragile?b:a);$('ch').textContent=`The first kind peaked at ${Math.round(pk.fragile)}% of the soup, then its own zeros brought it down`;const ro=new ResizeObserver(chart);ro.observe($('chart'));go(near(1968))}).catch(()=>{$('cap').textContent='The map data did not load. Reload the page to try again.'});
+}
+</script></body></html>

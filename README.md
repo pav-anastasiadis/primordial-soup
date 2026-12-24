@@ -1,0 +1,99 @@
+# Primordial soup
+
+Do self-copying programs emerge from random bytes, with nothing rewarding
+copies? This repeats the BFF experiment from *Computational Life* (Agüera y
+Arcas et al., 2024, arXiv 2406.19108), then traces what emerged.
+
+```
+131,072 random 64-byte programs
+        |
+        v
+  shuffle -> pair -> join -> run -> split -> mutate --+
+        ^                                             |
+        +---------------- one epoch ------------------+
+```
+
+A run is fully determined by its seed, at any thread count.
+
+## Run it
+
+Needs Rust. There are no other dependencies.
+
+```
+cargo test
+cargo build --release
+target/release/primordial-soup --seed 5               # search: about 1 minute
+target/release/primordial-soup --task trace --seed 5  # ancestry: about 3 minutes
+```
+
+Output goes to `runs/`, which git ignores because the seeds recreate it. A
+search resumes from its last checkpoint. `--help` or any unknown option prints
+the usage.
+
+## Results
+
+Seeds 1 to 6, up to 16,384 epochs:
+
+| Seed | First replicator logged | Takeover (over 10% of the soup) |
+|---|---|---|
+| 1 | 3,488 | none |
+| 2 | 3,104 | none |
+| 3 | none | none |
+| 4 | 4,224 | 4,384 |
+| 5 | 1,856 | 1,952 |
+| 6 | 1,920 | 2,592 |
+
+A search takes a census every 32 epochs. A trace does so every epoch, and finds
+earlier ones.
+
+**Seed 5: one founder, made in one meeting.** At epoch 1,833 a loop that copied
+every second byte backwards met a partner that began with the `]` it lacked.
+The heads wrapped around and re-read their own output, which left a perfect
+palindrome that copies itself. Every later replicator recorded descends from it.
+`node analysis/founder.js 5`
+
+**Seed 6: boom, self-poisoning, replacement.** The first family's loop checks
+the partner's next byte, so a zero stops it. Meetings it led also produced
+nearly all new zeros. It crashed. A second kind, which checks the byte it just
+copied, took over about 600 epochs later. `node analysis/crash.js`
+
+**Seed 4** is one family that rose, fell by half, then took over in a changed
+form. Not explained yet. `python analysis/families.py 4`
+
+## Choices the paper leaves open
+
+- Both heads start at 0 and wrap around the 128-byte tape.
+- No-ops count towards the 8,192-read limit.
+- An unmatched bracket halts only when a jump needs its partner.
+- Compression is a small LZ77 estimate, not brotli, so values differ.
+
+## Limits
+
+- The census needs a program to pass half its trials. Weak replicators, like
+  the early ones in seeds 4 and 6, may have existed before they were counted.
+- A trace records at most 200 replicators per epoch, from the lowest slots.
+- The crash is explained for one run only.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/vm.rs` | The interpreter |
+| `src/soup.rs` | The population, one epoch, byte origins |
+| `src/census.rs` | Tests whether a program really replicates |
+| `src/ancestry.rs` | Traced replay |
+| `analysis/` | Scripts behind the results. Node and Python, no packages |
+| `pages/` | Two web pages. Edit `template.html`, then run `python pages/build.py` |
+
+`founder.js` and `families.py` need a traced seed. `crash.js` and `frames.js`
+need `analysis/snapshots.sh` first.
+
+The crash page loads its data, so serve it:
+`python -m http.server -d pages/soup-crash`
+
+`analysis/vm.js` is a copy of the interpreter for the web pages. After a change
+to either, check that they still match:
+
+```
+cargo test write_vm_cases -- --ignored && node analysis/check_vm.js
+```

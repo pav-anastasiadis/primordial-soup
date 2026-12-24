@@ -412,4 +412,37 @@ mod tests {
         let right = [2; PROGRAM_LEN];
         assert_eq!(split(&join(&left, &right)), (left, right));
     }
+
+    /// Writes cases for analysis/check_vm.js, which tests the JavaScript copy.
+    #[test]
+    #[ignore = "writes a file; run it before analysis/check_vm.js"]
+    fn write_vm_cases() {
+        use crate::rng::{Rng, Stream};
+        const CASES: usize = 6_000;
+        const OPS: &[u8] = b"<>{}-+.,[]";
+        const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/vm_cases.jsonl");
+
+        let mut rng = Rng::new(77, Stream::Init, 0, 0);
+        let mut lines = String::new();
+
+        for case in 0..CASES {
+            let mut tape: Tape = rng.bytes();
+            for cell in 0..TAPE_LEN {
+                if rng.below(4) < case % 3 {
+                    tape[cell] = OPS[rng.below(OPS.len())];
+                }
+            }
+
+            let input = tape;
+            let mut trace = OriginTrace::new();
+            let halt = execute(&mut tape, CopyOps::Enabled, &mut trace);
+            let origins = trace.origins;
+
+            lines += &format!(
+                "{{\"input\":{input:?},\"tape\":{tape:?},\"origins\":{origins:?},\"halt\":\"{halt:?}\"}}\n"
+            );
+        }
+
+        std::fs::write(PATH, lines).unwrap();
+    }
 }
