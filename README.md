@@ -14,6 +14,12 @@ Each square is one 64-byte program from seed 6. Coral programs copy themselves
 until they hit a zero, and their meetings fill the soup with zeros. Yellow ones
 copy straight past a partner's zeros. Darker squares hold more zeros.
 
+## New to this? Start here
+
+How a strip of bytes copies itself, one step at a time (5 minutes):
+
+https://github.com/user-attachments/assets/a3820f02-b6fb-43e1-88a4-ea6fbf54c4eb
+
 ## One accident started a dynasty
 
 In seed 5, every replicator recorded descends from a single meeting between two
