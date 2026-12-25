@@ -81,6 +81,24 @@ function isReplicator(program, random) {
   return survivals >= MIN_SURVIVALS;
 }
 
+const countZeros = (program) => program.filter((byte) => byte === 0).length;
+
+/// Net zeros added by random meetings, split by whether `loop` leads them.
+function newZeros(soup, loop, meetings, random) {
+  const pick = () => soup[Math.floor(random() * soup.length)];
+  const added = { family: 0, other: 0 };
+
+  for (let meeting = 0; meeting < meetings; meeting++) {
+    const [left, right] = [pick(), pick()];
+    const leader = loop.test(String.fromCharCode(...left)) ? 'family' : 'other';
+    const after = halves(meet(left, right));
+    const before = countZeros(left) + countZeros(right);
+    added[leader] += countZeros(after[0]) + countZeros(after[1]) - before;
+  }
+
+  return added;
+}
+
 /// Instructions as themselves, zero as 0, everything else as a dot.
 const printable = (program) =>
   [...program]
@@ -90,4 +108,5 @@ const printable = (program) =>
 module.exports = {
   PROGRAM_LEN, NOOP, FILLER, isOp, makeRandom, randomProgram, meet, halves,
   bytesCopied, lineageSurvives, isReplicator, printable,
+  newZeros,
 };

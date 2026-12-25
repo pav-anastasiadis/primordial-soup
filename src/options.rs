@@ -18,6 +18,8 @@ Usage: primordial-soup [options]
   --after-takeover stop|continue (stop)
   --task search|trace            trace replays from epoch 0 and records the
                                  ancestry of every replicator (search)
+  --records N                    replicators to record per epoch when tracing;
+                                 a takeover has many, much alike (200)
   --out DIR                      output folder (runs)";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +45,7 @@ pub struct Options {
     pub copy_ops: CopyOps,
     pub after_takeover: AfterTakeover,
     pub task: Task,
+    pub records: usize,
     pub out: PathBuf,
 }
 
@@ -59,6 +62,7 @@ impl Default for Options {
             copy_ops: CopyOps::Enabled,
             after_takeover: AfterTakeover::Stop,
             task: Task::Search,
+            records: 200,
             out: PathBuf::from("runs"),
         }
     }
@@ -78,6 +82,7 @@ impl Options {
                 "--mutation" => options.mutation_rate = number(&flag, &value)?,
                 "--threads" => options.threads = number(&flag, &value)?,
                 "--plant" => options.plant = number(&flag, &value)?,
+                "--records" => options.records = number(&flag, &value)?,
                 "--out" => options.out = PathBuf::from(value),
 
                 "--copy-ops" => {

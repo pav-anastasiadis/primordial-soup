@@ -5,7 +5,8 @@ starts copying itself.**
 
 Nothing here rewards copying, and nobody wrote the programs that do it. In three
 of six runs they took over anyway. In one, the first to spread poisoned its own
-world, and what replaced it could live in the ruins:
+world, and what replaced it could live in the ruins. In another, the poison itself
+produced the cure.
 
 ![A map of 4,096 programs over time. Coral copiers spread, zeros darken the soup, the copiers die out, and yellow copiers take over.](images/crash.gif)
 
@@ -27,6 +28,31 @@ made a perfect palindrome, and a palindrome that copies itself backwards is stil
 itself.
 
 The odds of that parent making a replicator with a random partner: about 1.4%.
+
+## The poison made the cure
+
+Seed 4's family had the same weakness as seed 6's, and poisoned its soup the same
+way: meetings its loop led made over 90% of the new zeros. As zeros rose from 0.5% to 9.5% of all bytes, its rate of near-complete
+copies fell from 88% to 5%. This time nothing replaced it. It changed:
+
+```
+before  ·<[··,·········<··}······]]······}··<·········,··[·····0··<·,·0·
+after   ·<[··,··,······<··}·,····]]······}············,·<[·····0··<·}·0·
+                            ^ copies the byte before the loop checks it
+```
+
+That happened in one meeting, in epoch 4,299. No byte mutated, and none came from
+the partner. The partner ended in a zero, which stopped the copy loop almost at
+once. The program's own code ran on and copied 15 of its own bytes over itself.
+One was a comma, and it landed where zeros could no longer stop the loop.
+
+Replay the meeting with that zero swapped, and the program is ruined. Swap all the
+partner's zeros, and it stays its old, vulnerable self. It needed the poison.
+
+The new form is not a palindrome. Its child is its mirror image, its grandchild is
+the first form again, and both can copy themselves. It cleaned the soup, from 9.5%
+zeros to 0.9%, and by epoch 4,400 zero-proof copiers filled 63% of it. Then copiers that
+zeros *can* stop came back, from 3% to 12% of the soup, and zeros rose again.
 
 ## How it works
 
@@ -83,8 +109,9 @@ crashed soup, the first family made a near-complete copy in about 3% of meetings
 With their zeros swapped for other bytes: 100%. With their instructions removed:
 still 3%. `node analysis/crash.js`
 
-**Seed 4** is one family that rose, fell by half, then took over in a changed
-form. Not explained yet. `python analysis/families.py 4`
+**Seed 4** poisoned itself too, then evolved past it. `node analysis/rewrite.js`
+replays the turning point, `adaptation.js` the rise and fall, and `inherited.js`
+who carries the change.
 
 ## Choices the paper leaves open
 
@@ -98,7 +125,10 @@ form. Not explained yet. `python analysis/families.py 4`
 - The census needs a program to pass half its trials. Weak replicators, like
   the early ones in seeds 4 and 6, may have existed before they were counted.
 - A trace records at most 200 replicators per epoch, from the lowest slots.
-- The crash is explained for one run only.
+- Two crashes are explained, in seeds 4 and 6. Seed 5 was stopped at its takeover.
+- In seed 4, 104 of 171 zero-proof copiers sampled at the takeover carry the exact
+  rearrangement. The rest may have changed further, or arisen separately.
+- Whether the copiers that came back in seed 4 are the old family is not known.
 
 ## Layout
 
@@ -113,7 +143,9 @@ form. Not explained yet. `python analysis/families.py 4`
 | `images/` | README images, drawn by `python pages/figures.py` (needs Pillow) |
 
 `founder.js` and `families.py` need a traced seed. `crash.js` and `frames.js`
-need `analysis/snapshots.sh` first.
+need `analysis/snapshots.sh` first, and
+`adaptation.js` needs it for seed 4, as its first lines show. `inherited.js` needs
+a traced seed 4. `rewrite.js` needs nothing.
 
 The crash page loads its data, so serve it:
 `python -m http.server -d pages/soup-crash`

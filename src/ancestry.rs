@@ -14,9 +14,6 @@ use std::path::Path;
 use crate::census::take_census;
 use crate::soup::{Births, Soup};
 
-/// Records per epoch. A takeover has far more, all much alike.
-const MAX_RECORDS: usize = 200;
-
 pub enum Limit {
     Epochs(u64),
     Replicators(usize),
@@ -25,6 +22,7 @@ pub enum Limit {
 pub fn write_ancestry(
     mut soup: Soup,
     threads: usize,
+    max_records: usize,
     limits: &[Limit],
     path: &Path,
 ) -> Result<Soup, Box<dyn Error>> {
@@ -36,7 +34,7 @@ pub fn write_ancestry(
         soup.advance_traced(&mut births);
         let hits = take_census(&soup, threads);
 
-        for &slot in hits.iter().take(MAX_RECORDS) {
+        for &slot in hits.iter().take(max_records) {
             let (left, right) = soup.last_pair(slot);
             let born: Vec<_> = births.of(slot).iter().map(|b| [b.epoch, b.cell]).collect();
 

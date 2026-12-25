@@ -116,7 +116,13 @@ fn trace(options: &Options) -> Result<(), Box<dyn Error>> {
         Limit::Epochs(options.epochs),
         Limit::Replicators(options.programs / TAKEOVER_DIVISOR),
     ];
-    let soup = write_ancestry(fresh_soup(options), options.threads, &limits, &path)?;
+    let soup = write_ancestry(
+        fresh_soup(options),
+        options.threads,
+        options.records,
+        &limits,
+        &path,
+    )?;
 
     println!(
         "seed {}: traced to epoch {}, digest {:016x}, wrote {}",
